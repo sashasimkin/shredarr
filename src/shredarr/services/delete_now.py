@@ -157,6 +157,8 @@ class DeleteNow:
         return plan
 
     def run(self, h: str) -> None:
+        if not self.library.roots_readable():
+            return self.activity.error("Delete now paused: library unavailable")
         c = self.config.load()
         try:
             plan = self.plan(c, h)

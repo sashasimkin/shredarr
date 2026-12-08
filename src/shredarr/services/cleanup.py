@@ -151,6 +151,8 @@ class Cleaner:
             self.activity.error(f"sweep failed: {e}")
 
     def sweep(self) -> None:
+        if not self.leftovers.library_readable():
+            return
         if self._sweep():
             self._after_sweep()
 

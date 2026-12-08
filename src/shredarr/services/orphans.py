@@ -158,6 +158,8 @@ class Orphans:
         return self.removal.steps(c, paths, movies, series), done, paths
 
     def delete(self, ids: list[str]) -> None:
+        if not self.library.roots_readable():
+            return self.activity.error("Delete media paused: library unavailable")
         c = self.config.load()
         try:
             steps, done, paths = self.plan(c, ids)
