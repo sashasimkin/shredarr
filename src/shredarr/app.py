@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import queue
 import threading
@@ -201,11 +202,20 @@ class Shredarr:
     def start(self) -> None:
         self.db.migrate()
         self.webhook.token()
+        with self.db.connect() as con:
+            for (event_id,) in con.execute("select id from webhook_events order by id"):
+                self.events.put({"_persisted_id": event_id})
         self.activity.info(
             "Shredarr started" + (" read-only: it won't change anything in your apps" if read_only() else "")
         )
         for fn in (self.event_worker, self.sweep_loop, self.summary_loop, self.health_loop, self.watch_loop):
             spawn(fn, name=fn.__name__)
+
+    def enqueue_webhook(self, event: JSON) -> None:
+        with self.db.connect() as con:
+            cursor = con.execute("insert into webhook_events(payload) values (?)", (json.dumps(event),))
+            event_id = cursor.lastrowid
+        self.events.put({"_persisted_id": event_id})
 
     def event_worker(self) -> None:
         """Deletes reported by the media server, one at a time; a sweep once they're all handled."""
@@ -213,9 +223,28 @@ class Shredarr:
             ev = self.events.get()
             try:
                 try:
-                    self.deletes.handle(ev)
+                    if not self.leftovers.library_readable():
+                        self.activity.error("Library unavailable; deletion event will be retried")
+                        time.sleep(5)
+                        self.events.put(ev)
+                        continue
+                    event_id = ev.get("_persisted_id")
+                    if event_id is not None:
+                        with self.db.connect() as con:
+                            row = con.execute("select payload from webhook_events where id = ?", (event_id,)).fetchone()
+                        if row is None:
+                            continue
+                        payload = json.loads(row[0])
+                    else:
+                        payload = ev
+                    self.deletes.handle(payload)
+                    if event_id is not None:
+                        with self.db.connect() as con:
+                            con.execute("delete from webhook_events where id = ?", (event_id,))
                 except Exception as e:  # reported; the next event is still handled
                     self.activity.error(f"  error: {e!r}")
+                    time.sleep(5)
+                    self.events.put(ev)
                 if self.events.empty():
                     self.cleaner.safe_sweep()
             except Exception:  # e.g. the activity log itself failing: never let the worker thread die

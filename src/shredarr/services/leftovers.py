@@ -4,7 +4,6 @@ on the cleanup list by itself."""
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable, Container
 
@@ -124,8 +123,7 @@ class AutoLeftovers:
     def library_readable(self) -> bool:
         """Every Sonarr/Radarr root folder is known and can be read (a missing one makes all its torrents look like
         leftovers). A Sonarr/Radarr that couldn't be asked for its root folders counts as one that can't be read."""
-        dirs = self.library.root_dirs()
-        return self.library.roots_complete and bool(dirs) and all(os.path.isdir(d) for d in dirs)
+        return self.library.roots_readable()
 
     def leftovers(
         self, c: Config, ts: Torrents, groups: dict[str, set[str]], overrides: dict[str, Rule], queued: set[str]

@@ -58,7 +58,16 @@ def _v3_history_index(con: sqlite3.Connection) -> None:
     con.execute("create index if not exists cleaned_ts on cleaned(ts)")
 
 
-MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_v1_shredarr_1x, _v2_log_level, _v3_history_index]
+def _v4_webhook_events(con: sqlite3.Connection) -> None:
+    con.execute("create table if not exists webhook_events (id integer primary key, payload text not null)")
+
+
+MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
+    _v1_shredarr_1x,
+    _v2_log_level,
+    _v3_history_index,
+    _v4_webhook_events,
+]
 
 
 class Database:

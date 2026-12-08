@@ -80,7 +80,7 @@ def create_app(core: Shredarr, *, start: bool = True) -> FastAPI:
         if not token or not hmac.compare_digest(request.headers.get("X-Webhook-Token", ""), token):
             return text("bad token", 401)
         try:
-            core.events.put(json.loads(await request.body()))
+            core.enqueue_webhook(json.loads(await request.body()))
         except ValueError:
             return text("bad json", 400)
         return text("queued")

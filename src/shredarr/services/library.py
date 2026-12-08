@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import subprocess
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -80,6 +81,35 @@ class Library:
             self._roots = _Cache(time.time(), sorted(set(dirs)))
             self.roots_complete = complete
         return list(self._roots.value)
+
+    def roots_readable(self) -> bool:
+        roots = self.root_dirs()
+        if not self.roots_complete or not roots:
+            return False
+        try:
+            for root in roots:
+                with os.scandir(root):
+                    pass
+            sentinel = os.environ.get("SHREDARR_STORAGE_SENTINEL")
+            remote = os.environ.get("SHREDARR_STORAGE_REMOTE")
+            if bool(sentinel) != bool(remote):
+                return False
+            if sentinel and remote:
+                with open(sentinel, "rb") as probe:
+                    probe.read(1)
+                result = subprocess.run(
+                    ["rclone", "cat", remote, "--config", "/config/rclone/rclone.conf", "--retries", "1"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                    check=False,
+                )
+                if result.returncode:
+                    return False
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return True
 
     def library_path(self, p: str | None, paths: PathMapper | None = None) -> str | None:
         """History keeps the path at import time. If a library root folder moved since (e.g. /media/Movies ->
